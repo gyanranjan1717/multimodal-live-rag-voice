@@ -56,3 +56,15 @@ pytest tests/test_rag_eval.py -v
 ## Cloud Deployment (Vercel + Render Free Tier)
 1. **Backend (Render)**: Root Directory `server`, Build `pip install -r requirements.txt`, Start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Health `/health`.
 2. **Frontend (Vercel)**: Root Directory `client`, Env Vars `VITE_API_URL=https://<render-url>/api/v1` and `VITE_WS_URL=wss://<render-url>/ws/v1/live-chat`.
+
+---
+
+## Resume Highlights
+
+**Model-Agnostic Multimodal RAG & Voice Assistant** | [GitHub](https://github.com/gyanranjan1717/multimodal-live-rag-voice) · [Live Demo](https://multimodal-live-rag-voice.vercel.app)  
+*React, TypeScript, FastAPI, LangGraph, Ollama, FastEmbed, faster-whisper, ChromaDB, BM25, Docker, Gemini Live API*
+
+- **100% Local Open-Source + Cloud Dual-Mode Engine:** Architected a model-agnostic RAG & voice backend supporting offline execution via **Ollama (`qwen2.5:7b`)**, **FastEmbed (`bge-small-en-v1.5`)**, and **faster-whisper** in Docker Compose, alongside a cloud demo mode with automatic provider fallback.
+- **Hybrid RAG & Dynamic Voice Tooling:** Built header-aware document chunking and session-isolated hybrid retrieval (`ChromaDB` dense + `rank_bm25` lexical), replacing prompt stuffing with per-turn tool-triggered retrieval (`search_session_documents`) and inline UI source citations.
+- **Real-Time Voice & Vision Streaming:** Engineered bidirectional WebSocket streaming of 16 kHz PCM audio (`AudioWorklet`) and live webcam JPEG frames (`640×480`), with RAG retrieval and voice round-trip latency telemetry in the UI.
+- **Automated Evals & Deployment:** Authored a 10-test `pytest` evaluation suite covering hybrid ranking, session isolation, out-of-scope refusal, and offline local provider routing; deployed to Vercel + Render.
