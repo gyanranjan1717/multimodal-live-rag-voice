@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: multimodal-rag-voice-api
+    runtime: python
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: chroma-data
+      mountPath: /opt/render/project/src/server/chroma_db
+      sizeGB: 1
+    envVars:
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: multimodal-rag-redis
+          property: connectionString
+
+  - type: redis
+    name: multimodal-rag-redis
+    ipAllowList: []
+    plan: free

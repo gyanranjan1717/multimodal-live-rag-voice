@@ -1,0 +1,23 @@
+# Environment & secrets
+.env
+server/.env
+client/.env
+client/.env.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+chroma_db/
+server/chroma_db/
+server/temp_uploads/
+
+# Node / Vite
+client/node_modules/
+client/dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
