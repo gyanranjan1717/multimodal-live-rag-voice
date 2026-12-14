@@ -17,12 +17,12 @@ os.environ["GOOGLE_API_KEY"] = os.getenv("GOOGLE_API_KEY")
 
 
 llm_gemini = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+    model=os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
     temperature=0,
 )
 
 llm_gemini_rag = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+    model=os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
     temperature=0.7,
     convert_system_message_to_human=True,
 )

@@ -41,10 +41,13 @@ async def chat(request: ChatRequest):
             },
         }
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         print(f"Error during agent execution: {e}")
         total_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
             "response": "Sorry, an error occurred while processing your request.",
+            "error": str(e),
             "citations": [],
             "telemetry": {"rag_retrieval_ms": 0.0, "total_ms": total_ms},
         }
