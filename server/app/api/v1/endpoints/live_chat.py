@@ -189,7 +189,13 @@ async def _run_local_voice_loop(
         except WebSocketDisconnect:
             break
         except Exception as e:
-            await websocket.send_text(json.dumps({"error": str(e)}))
+            err_str = str(e)
+            if "faster-whisper" in err_str or "11434" in err_str or "Connect" in type(e).__name__:
+                err_str = (
+                    "Local voice mode (Ollama + faster-whisper) is not running on this cloud server. "
+                    "Run `docker compose up` locally for offline mode, or switch to Auto / Gemini."
+                )
+            await websocket.send_text(json.dumps({"error": err_str}))
             break
 
 

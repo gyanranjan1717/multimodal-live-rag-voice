@@ -72,7 +72,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
           >
             <option value="auto">Auto</option>
             <option value="gemini">Gemini</option>
-            <option value="local">Local (Ollama)</option>
+            <option value="local">Local (Ollama · Self-Hosted)</option>
           </select>
 
           <Button

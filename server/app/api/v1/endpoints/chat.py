@@ -45,12 +45,21 @@ async def chat(request: ChatRequest):
             },
         }
     except Exception as e:
+        import httpx
         import traceback
 
         traceback.print_exc()
         total_ms = round((time.perf_counter() - t0) * 1000, 2)
+        if request.provider == "local" or isinstance(e, httpx.ConnectError):
+            friendly = (
+                "Local Ollama is not running on this server (http://localhost:11434). "
+                "Run `docker compose up` locally for 100% offline mode, or switch the "
+                "provider selector to Auto / Gemini for the live cloud demo."
+            )
+        else:
+            friendly = "Sorry, an error occurred while processing your request."
         return {
-            "response": "Sorry, an error occurred while processing your request.",
+            "response": friendly,
             "error": str(e),
             "citations": [],
             "telemetry": {
