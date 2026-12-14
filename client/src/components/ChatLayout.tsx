@@ -3,9 +3,10 @@ import { useChat, type ModelProvider } from '@/hooks/useChat';
 import { MessageList } from './MessageList';
 import { ChatInput } from './ChatInput';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from './ui/card';
-import { Headphones, BrainCircuit, Activity } from 'lucide-react';
+import { Headphones, BrainCircuit, Activity, Download } from 'lucide-react';
 import { Button } from './ui/button';
 import { LiveChatModal } from './LiveChatModal';
+import { LocalSetupDialog } from './LocalSetupDialog';
 import { cn } from '@/lib/utils';
 import type { VoiceTelemetry } from '@/hooks/useLiveVoiceChat';
 
@@ -28,6 +29,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
   const [isTextRagEnabled, setIsTextRagEnabled] = useState(false);
   const [isLiveChatOpen, setIsLiveChatOpen] = useState(false);
   const [isVoiceRagEnabled, setIsVoiceRagEnabled] = useState(false);
+  const [isLocalSetupOpen, setIsLocalSetupOpen] = useState(false);
   const [voiceTelemetry, setVoiceTelemetry] = useState<VoiceTelemetry>({
     ragRetrievalMs: null,
     voiceRttMs: null,
@@ -98,6 +100,16 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
             <Headphones className="mr-1.5 h-4 w-4" />
             Live Chat
           </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => setIsLocalSetupOpen(true)}
+            title="Download / Run Locally (Ollama + Docker)"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="flex-1 p-0 overflow-hidden">
@@ -121,6 +133,10 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
         sessionId={sessionId}
         provider={provider}
         onTelemetry={setVoiceTelemetry}
+      />
+      <LocalSetupDialog
+        isOpen={isLocalSetupOpen}
+        onOpenChange={setIsLocalSetupOpen}
       />
     </Card>
   );
