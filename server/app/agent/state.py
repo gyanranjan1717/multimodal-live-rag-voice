@@ -7,5 +7,7 @@ class AgentState(TypedDict):
     context: str
     use_rag: bool
     session_id: str
+    provider: str
+    active_provider: str
     citations: List[Dict[str, Any]]
     rag_retrieval_ms: float

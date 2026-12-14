@@ -1,25 +1,28 @@
-from pydantic_settings import BaseSettings,SettingsConfigDict
+from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     """
     Manages application settings by loading them from environment variables.
+    Supports both cloud ('gemini') and 100% offline ('local') execution.
     """
-    # OPENAI_API_KEY: str
-    # ANTHROPIC_API_KEY: str
-    GOOGLE_API_KEY: str
+
+    LLM_PROVIDER: str = "gemini"  # "gemini" | "local"
+    GOOGLE_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+
+    OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
+    OLLAMA_MODEL: str = "qwen2.5:7b"
+    LOCAL_EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    LOCAL_WHISPER_MODEL: str = "base.en"
+
     REDIS_URL: str = "redis://localhost:6379"
-    
+
     model_config = SettingsConfigDict(
-        # Tell Pydantic to read variables from a file named .env
         env_file=".env",
-        
-        # This is the most important part for your error:
-        # It tells Pydantic to simply ignore any extra variables it finds in the .env file.
-        extra='ignore' 
+        extra="ignore",
     )
-    
-    
-    # class Config:
-    #     env_file=".env"
-        
+
+
 settings = Settings()

@@ -7,26 +7,49 @@ import chromadb
 from dotenv import load_dotenv
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from rank_bm25 import BM25Okapi
+
+from app.core.config import settings
 
 load_dotenv()
 
 CHROMA_PERSIST_DIRECTORY = os.getenv("CHROMA_PERSIST_DIRECTORY", "chroma_db")
-CHROMA_COLLECTION_NAME = "multimodal_rag_collection"
-
-embedding_function = GoogleGenerativeAIEmbeddings(
-    model="models/embedding-001",
-    task_type="retrieval_document",
-)
-
 persistent_client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIRECTORY)
 
-vector_store = Chroma(
-    client=persistent_client,
-    collection_name=CHROMA_COLLECTION_NAME,
-    embedding_function=embedding_function,
-)
+_stores: Dict[str, Chroma] = {}
+
+
+def _build_embedding_function(provider: str):
+    if provider == "local":
+        from langchain_community.embeddings import FastEmbedEmbeddings
+
+        return FastEmbedEmbeddings(model_name=settings.LOCAL_EMBEDDING_MODEL)
+
+    from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+    return GoogleGenerativeAIEmbeddings(
+        model="models/embedding-001",
+        task_type="retrieval_document",
+        google_api_key=settings.GOOGLE_API_KEY,
+    )
+
+
+def get_vector_store(provider: Optional[str] = None) -> Chroma:
+    """Return a lazy-initialized Chroma store scoped to the active embedding provider."""
+    active = (provider or settings.LLM_PROVIDER or "gemini").lower()
+    if active not in ("local", "gemini"):
+        active = "gemini"
+
+    if active not in _stores:
+        collection_name = (
+            "multimodal_rag_local" if active == "local" else "multimodal_rag_collection"
+        )
+        _stores[active] = Chroma(
+            client=persistent_client,
+            collection_name=collection_name,
+            embedding_function=_build_embedding_function(active),
+        )
+    return _stores[active]
 
 
 def _tokenize(text: str) -> List[str]:
@@ -34,7 +57,11 @@ def _tokenize(text: str) -> List[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def add_documents_to_store(documents: List[Document], session_id: str) -> None:
+def add_documents_to_store(
+    documents: List[Document],
+    session_id: str,
+    provider: Optional[str] = None,
+) -> None:
     """Adds a list of LangChain documents to the persistent Chroma vector store."""
     if not documents:
         return
@@ -42,13 +69,17 @@ def add_documents_to_store(documents: List[Document], session_id: str) -> None:
     for doc in documents:
         doc.metadata = {"session_id": session_id, **(doc.metadata or {})}
 
-    vector_store.add_documents(documents)
+    get_vector_store(provider).add_documents(documents)
 
 
-def get_retriever(session_id: str, search_kwargs: Optional[Dict[str, Any]] = None):
+def get_retriever(
+    session_id: str,
+    search_kwargs: Optional[Dict[str, Any]] = None,
+    provider: Optional[str] = None,
+):
     """Returns a session-filtered Chroma retriever."""
     search_kwargs = search_kwargs or {"k": 4}
-    return vector_store.as_retriever(
+    return get_vector_store(provider).as_retriever(
         search_kwargs={
             "k": search_kwargs.get("k", 4),
             "filter": {"session_id": session_id},
@@ -71,18 +102,18 @@ def hybrid_retrieve(
     k: int = 4,
     alpha: float = 0.6,
     store: Optional[Any] = None,
+    provider: Optional[str] = None,
 ) -> Tuple[List[Document], float]:
     """
     Hybrid top-k retrieval combining ChromaDB dense vector similarity and BM25 lexical search,
     strictly filtered by session_id. Returns (top_k_documents, retrieval_ms).
     """
     t0 = time.perf_counter()
-    active_store = store or vector_store
+    active_store = store or get_vector_store(provider)
 
     if not session_id or not query.strip():
         return [], 0.0
 
-    # 1. Fetch session-scoped chunks for BM25
     session_docs: List[Document] = []
     try:
         raw = active_store._collection.get(
@@ -101,7 +132,6 @@ def hybrid_retrieve(
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return [], elapsed_ms
 
-    # 2. BM25 lexical scores across session chunks
     tokenized_corpus = [_tokenize(d.page_content) for d in session_docs]
     query_tokens = _tokenize(query)
     if query_tokens and any(tokenized_corpus):
@@ -118,7 +148,6 @@ def hybrid_retrieve(
         bm25_by_key[key] = score
         doc_by_key[key] = doc
 
-    # 3. Dense vector search filtered by session_id
     dense_by_key: Dict[str, float] = {}
     try:
         dense_results = active_store.similarity_search_with_relevance_scores(
@@ -135,7 +164,6 @@ def hybrid_retrieve(
     except Exception:
         pass
 
-    # 4. Fuse scores
     scored: List[Tuple[float, Document]] = []
     for key, doc in doc_by_key.items():
         d_score = dense_by_key.get(key, 0.0)

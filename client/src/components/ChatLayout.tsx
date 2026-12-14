@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useChat } from '@/hooks/useChat';
+import { useChat, type ModelProvider } from '@/hooks/useChat';
 import { MessageList } from './MessageList';
 import { ChatInput } from './ChatInput';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from './ui/card';
@@ -14,6 +14,7 @@ interface ChatLayoutProps {
 }
 
 export function ChatLayout({ sessionId }: ChatLayoutProps) {
+  const [provider, setProvider] = useState<ModelProvider>('auto');
   const {
     messages,
     input,
@@ -22,7 +23,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
     handleInputChange,
     sendMessage,
     uploadFile,
-  } = useChat(sessionId);
+  } = useChat(sessionId, provider);
 
   const [isTextRagEnabled, setIsTextRagEnabled] = useState(false);
   const [isLiveChatOpen, setIsLiveChatOpen] = useState(false);
@@ -30,22 +31,26 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
   const [voiceTelemetry, setVoiceTelemetry] = useState<VoiceTelemetry>({
     ragRetrievalMs: null,
     voiceRttMs: null,
+    provider: null,
   });
 
   const activeRagMs =
     voiceTelemetry.ragRetrievalMs ?? telemetry.ragRetrievalMs;
   const voiceRttMs = voiceTelemetry.voiceRttMs;
+  const activeProvider = voiceTelemetry.provider || telemetry.provider;
 
   return (
     <Card className="h-full w-full max-w-3xl flex flex-col shadow-xl">
-      <CardHeader className="border-b flex flex-row items-center justify-between gap-2 p-4">
-        <div className="flex items-center gap-3">
+      <CardHeader className="border-b flex flex-row flex-wrap items-center justify-between gap-2 p-4">
+        <div className="flex items-center gap-2.5">
           <CardTitle>Multimodal AI Chatbot</CardTitle>
           <span
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title="Live RAG retrieval and voice round-trip latency"
+            title="Active provider, RAG retrieval, and voice round-trip latency"
           >
             <Activity className="h-3 w-3 text-emerald-500" />
+            {activeProvider && <span className="uppercase">{activeProvider}</span>}
+            {activeProvider && (activeRagMs !== null || voiceRttMs !== null) && ' · '}
             {activeRagMs !== null || voiceRttMs !== null ? (
               <>
                 {activeRagMs !== null && `RAG ${activeRagMs}ms`}
@@ -53,12 +58,23 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
                 {voiceRttMs !== null && `Voice RTT ${voiceRttMs}ms`}
               </>
             ) : (
-              'Hybrid RAG · Ready'
+              !activeProvider && 'Hybrid RAG · Ready'
             )}
           </span>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-2">
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value as ModelProvider)}
+            aria-label="Model provider"
+            className="h-8 rounded-md border bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="auto">Auto</option>
+            <option value="gemini">Gemini</option>
+            <option value="local">Local (Ollama)</option>
+          </select>
+
           <Button
             variant="outline"
             size="sm"
@@ -69,7 +85,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
             )}
           >
             <BrainCircuit
-              className={cn('mr-2 h-4 w-4', isVoiceRagEnabled && 'text-blue-500')}
+              className={cn('mr-1.5 h-4 w-4', isVoiceRagEnabled && 'text-blue-500')}
             />
             Voice RAG
           </Button>
@@ -79,7 +95,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
             size="sm"
             onClick={() => setIsLiveChatOpen(true)}
           >
-            <Headphones className="mr-2 h-4 w-4" />
+            <Headphones className="mr-1.5 h-4 w-4" />
             Live Chat
           </Button>
         </div>
@@ -103,6 +119,7 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
         onOpenChange={setIsLiveChatOpen}
         isRagEnabled={isVoiceRagEnabled}
         sessionId={sessionId}
+        provider={provider}
         onTelemetry={setVoiceTelemetry}
       />
     </Card>

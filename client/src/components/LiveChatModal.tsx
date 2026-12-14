@@ -18,6 +18,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useLiveVoiceChat, type VoiceTelemetry } from '@/hooks/useLiveVoiceChat';
+import type { ModelProvider } from '@/hooks/useChat';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -26,6 +27,7 @@ interface LiveChatModalProps {
   onOpenChange: (open: boolean) => void;
   isRagEnabled: boolean;
   sessionId: string;
+  provider: ModelProvider;
   onTelemetry?: (t: VoiceTelemetry) => void;
 }
 
@@ -44,6 +46,7 @@ export function LiveChatModal({
   onOpenChange,
   isRagEnabled,
   sessionId,
+  provider,
   onTelemetry,
 }: LiveChatModalProps) {
   const {
@@ -52,13 +55,14 @@ export function LiveChatModal({
     isCameraOn,
     videoRef,
     voiceCitations,
+    lastReplyText,
     voiceTelemetry,
     connect,
     disconnect,
     toggleRecording,
     toggleCamera,
     sendUploadedImage,
-  } = useLiveVoiceChat(isRagEnabled, sessionId, onTelemetry);
+  } = useLiveVoiceChat(isRagEnabled, sessionId, provider, onTelemetry);
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -207,6 +211,12 @@ export function LiveChatModal({
                   </Button>
                 </div>
               </div>
+
+              {lastReplyText && (
+                <div className="w-full rounded-md border bg-muted/50 px-3 py-2 text-xs text-foreground">
+                  {lastReplyText}
+                </div>
+              )}
 
               {voiceCitations.length > 0 && (
                 <div className="w-full max-h-28 overflow-y-auto rounded-md border bg-muted/40 p-2 text-xs space-y-1">

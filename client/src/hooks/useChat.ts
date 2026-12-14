@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
 
+export type ModelProvider = 'auto' | 'gemini' | 'local';
+
 export interface Citation {
   id: number;
   source: string;
@@ -14,6 +16,7 @@ export interface Citation {
 export interface ChatTelemetry {
   ragRetrievalMs: number | null;
   totalMs: number | null;
+  provider?: string | null;
 }
 
 export interface Message {
@@ -23,13 +26,14 @@ export interface Message {
   citations?: Citation[];
 }
 
-export const useChat = (sessionId: string) => {
+export const useChat = (sessionId: string, provider: ModelProvider = 'auto') => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [telemetry, setTelemetry] = useState<ChatTelemetry>({
     ragRetrievalMs: null,
     totalMs: null,
+    provider: null,
   });
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -54,6 +58,7 @@ export const useChat = (sessionId: string) => {
         session_id: sessionId,
         message: currentInput,
         use_rag: isRagEnabled,
+        provider,
       });
 
       const respTelemetry = response.data.telemetry;
@@ -68,6 +73,7 @@ export const useChat = (sessionId: string) => {
             typeof respTelemetry.total_ms === 'number'
               ? respTelemetry.total_ms
               : null,
+          provider: respTelemetry.provider || null,
         });
       }
 
@@ -99,6 +105,7 @@ export const useChat = (sessionId: string) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('session_id', sessionId);
+    formData.append('provider', provider);
 
     try {
       const response = await apiClient.post('/upload', formData, {

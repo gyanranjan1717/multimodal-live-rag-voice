@@ -1,7 +1,9 @@
 import asyncio
 import base64
+import io
 import json
-from typing import Any, Dict, Optional
+import wave
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from google import genai
@@ -14,13 +16,52 @@ from google.genai.types import (
     VoiceConfig,
 )
 
+from app.agent.nodes import _invoke_ollama
 from app.core.config import settings
 from app.services import vector_store
 
 router = APIRouter()
 
-client = genai.Client(api_key=settings.GOOGLE_API_KEY)
 MODEL = "gemini-2.0-flash-exp"
+_genai_client: Optional[genai.Client] = None
+_whisper_model: Any = None
+
+
+def _get_genai_client() -> genai.Client:
+    global _genai_client
+    if _genai_client is None:
+        if not settings.GOOGLE_API_KEY:
+            raise RuntimeError("GOOGLE_API_KEY is not configured for Gemini Live.")
+        _genai_client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+    return _genai_client
+
+
+def _transcribe_pcm_local(pcm_bytes: bytes) -> str:
+    """Transcribe 16kHz 16-bit mono PCM locally using faster-whisper."""
+    global _whisper_model
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise RuntimeError(
+            "Local voice mode requires `faster-whisper` installed on the server."
+        ) from exc
+
+    if _whisper_model is None:
+        _whisper_model = WhisperModel(
+            settings.LOCAL_WHISPER_MODEL, device="cpu", compute_type="int8"
+        )
+
+    wav_buf = io.BytesIO()
+    with wave.open(wav_buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(pcm_bytes)
+    wav_buf.seek(0)
+
+    segments, _ = _whisper_model.transcribe(wav_buf, beam_size=1)
+    return " ".join(seg.text.strip() for seg in segments).strip()
+
 
 _SEARCH_DOCS_TOOL = types.Tool(
     function_declarations=[
@@ -51,6 +92,7 @@ def execute_voice_rag_tool(
     query: str,
     k: int = 4,
     store: Optional[Any] = None,
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run top-k hybrid retrieval for a voice turn and return context, citations, and latency."""
     if not session_id:
@@ -65,6 +107,7 @@ def execute_voice_rag_tool(
         query=query,
         k=k,
         store=store,
+        provider=provider,
     )
     if not docs:
         return {
@@ -85,6 +128,71 @@ def execute_voice_rag_tool(
     }
 
 
+async def _run_local_voice_loop(
+    websocket: WebSocket,
+    session_id: Optional[str],
+    is_rag_enabled: bool,
+) -> None:
+    """100% local voice loop: PCM -> faster-whisper -> Hybrid RAG -> Ollama -> browser TTS."""
+    pcm_buffer = bytearray()
+
+    while True:
+        try:
+            raw_msg = await websocket.receive_text()
+            data = json.loads(raw_msg)
+
+            if "audio_chunk" in data:
+                pcm_buffer.extend(base64.b64decode(data["audio_chunk"]))
+            elif data.get("audio_end"):
+                if not pcm_buffer:
+                    continue
+                audio_bytes = bytes(pcm_buffer)
+                pcm_buffer.clear()
+
+                transcript = await asyncio.to_thread(_transcribe_pcm_local, audio_bytes)
+                if not transcript:
+                    await websocket.send_text(
+                        json.dumps({"assistant_text": "I couldn't catch that. Please try again."})
+                    )
+                    continue
+
+                citations: List[Dict[str, Any]] = []
+                rag_ms = 0.0
+                if is_rag_enabled:
+                    rag_res = execute_voice_rag_tool(
+                        session_id, transcript, provider="local"
+                    )
+                    citations = rag_res["citations"]
+                    rag_ms = rag_res["rag_retrieval_ms"]
+                    prompt = (
+                        "Answer concisely using ONLY these document snippets. "
+                        "If missing, say 'The provided documents do not contain that information.'\n\n"
+                        f"SNIPPETS:\n{rag_res['context']}\n\nQUESTION: {transcript}"
+                    )
+                else:
+                    prompt = f"Answer concisely and conversationally: {transcript}"
+
+                reply = await asyncio.to_thread(_invoke_ollama, [("user", prompt)])
+                await websocket.send_text(
+                    json.dumps(
+                        {
+                            "transcript": transcript,
+                            "assistant_text": reply.content,
+                            "citations": citations,
+                            "telemetry": {
+                                "rag_retrieval_ms": rag_ms,
+                                "provider": f"local ({settings.OLLAMA_MODEL})",
+                            },
+                        }
+                    )
+                )
+        except WebSocketDisconnect:
+            break
+        except Exception as e:
+            await websocket.send_text(json.dumps({"error": str(e)}))
+            break
+
+
 @router.websocket("/live-chat")
 async def live_chat(websocket: WebSocket):
     await websocket.accept()
@@ -95,6 +203,21 @@ async def live_chat(websocket: WebSocket):
 
         is_rag_enabled = initial_config.get("isRagEnabled", False)
         session_id = initial_config.get("sessionId")
+        requested_engine = (initial_config.get("voiceEngine") or "auto").lower()
+
+        use_local = (
+            requested_engine == "local"
+            or (
+                requested_engine == "auto"
+                and (settings.LLM_PROVIDER.lower() == "local" or not settings.GOOGLE_API_KEY)
+            )
+        )
+
+        if use_local:
+            await _run_local_voice_loop(websocket, session_id, is_rag_enabled)
+            return
+
+        client = _get_genai_client()
 
         if is_rag_enabled:
             system_prompt = (

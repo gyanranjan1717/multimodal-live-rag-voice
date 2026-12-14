@@ -168,7 +168,7 @@ def test_generate_with_context_out_of_scope_refusal(monkeypatch):
                 return AIMessage(content="The provided document doesn't seem to contain that information.")
             return AIMessage(content="Hallucinated answer")
 
-    monkeypatch.setattr(nodes, "llm_gemini", _FakeLLM())
+    monkeypatch.setattr(nodes, "_get_gemini_llm", lambda: _FakeLLM())
     state = {
         "messages": [HumanMessage(content="Who won the 1998 World Cup?")],
         "context": "[architecture.md | SLA Targets]\nThe Q4 latency SLA is 120ms p95.",
@@ -180,3 +180,31 @@ def test_generate_with_context_out_of_scope_refusal(monkeypatch):
     out = nodes.generate_with_context(state)
     reply = out["messages"][0].content.lower()
     assert "doesn't seem to contain" in reply or "do not contain" in reply
+
+
+def test_local_provider_resolves_without_google_api_key(monkeypatch):
+    monkeypatch.setattr(nodes.settings, "LLM_PROVIDER", "local")
+    monkeypatch.setattr(nodes.settings, "GOOGLE_API_KEY", None)
+    assert nodes._resolve_provider("auto") == "local"
+    assert nodes._resolve_provider("local") == "local"
+
+
+def test_generate_direct_routes_to_local_ollama(monkeypatch):
+    def _fake_ollama(messages):
+        return AIMessage(content="Local Ollama response")
+
+    monkeypatch.setattr(nodes, "_invoke_ollama", _fake_ollama)
+    state = {
+        "messages": [HumanMessage(content="Hello local model")],
+        "context": "",
+        "use_rag": False,
+        "session_id": "sess-local",
+        "provider": "local",
+        "active_provider": "",
+        "citations": [],
+        "rag_retrieval_ms": 0.0,
+    }
+    out = nodes.generate_direct(state)
+    assert out["messages"][0].content == "Local Ollama response"
+    assert out["active_provider"].startswith("local")
+

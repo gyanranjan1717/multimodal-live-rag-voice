@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import type { Citation } from './useChat';
+import type { Citation, ModelProvider } from './useChat';
 
 type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 type ConversationStatus = 'idle' | 'recording' | 'processing' | 'speaking';
@@ -8,6 +8,7 @@ type ConversationStatus = 'idle' | 'recording' | 'processing' | 'speaking';
 export interface VoiceTelemetry {
   ragRetrievalMs: number | null;
   voiceRttMs: number | null;
+  provider?: string | null;
 }
 
 const SAMPLE_RATE_FROM_GEMINI = 24000;
@@ -54,6 +55,7 @@ function writeString(view: DataView, offset: number, str: string) {
 export const useLiveVoiceChat = (
   isRagEnabled: boolean,
   sessionId: string,
+  voiceEngine: ModelProvider = 'auto',
   onTelemetry?: (t: VoiceTelemetry) => void
 ) => {
   const [connectionStatus, setConnectionStatus] =
@@ -62,9 +64,11 @@ export const useLiveVoiceChat = (
     useState<ConversationStatus>('idle');
   const [isCameraOn, setIsCameraOn] = useState(false);
   const [voiceCitations, setVoiceCitations] = useState<Citation[]>([]);
+  const [lastReplyText, setLastReplyText] = useState<string | null>(null);
   const [voiceTelemetry, setVoiceTelemetry] = useState<VoiceTelemetry>({
     ragRetrievalMs: null,
     voiceRttMs: null,
+    provider: null,
   });
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -217,6 +221,7 @@ export const useLiveVoiceChat = (
           config: {
             isRagEnabled,
             sessionId,
+            voiceEngine,
           },
         })
       );
@@ -229,12 +234,43 @@ export const useLiveVoiceChat = (
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
 
+      if (data.error) {
+        toast.error(data.error);
+        setConversationStatus('idle');
+        return;
+      }
+
       if (data.citations) {
         setVoiceCitations(data.citations);
       }
 
-      if (typeof data.telemetry?.rag_retrieval_ms === 'number') {
-        updateTelemetry({ ragRetrievalMs: data.telemetry.rag_retrieval_ms });
+      if (data.telemetry) {
+        updateTelemetry({
+          ragRetrievalMs:
+            typeof data.telemetry.rag_retrieval_ms === 'number'
+              ? data.telemetry.rag_retrieval_ms
+              : undefined,
+          provider: data.telemetry.provider || undefined,
+        });
+      }
+
+      if (data.assistant_text) {
+        if (turnStartRef.current !== null) {
+          const rtt = Math.round(performance.now() - turnStartRef.current);
+          turnStartRef.current = null;
+          updateTelemetry({ voiceRttMs: rtt });
+        }
+        setLastReplyText(data.assistant_text);
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(data.assistant_text);
+          utter.onstart = () => setConversationStatus('speaking');
+          utter.onend = () => setConversationStatus('idle');
+          window.speechSynthesis.speak(utter);
+        } else {
+          setConversationStatus('idle');
+        }
+        return;
       }
 
       if (data.audio_chunk) {
@@ -268,6 +304,7 @@ export const useLiveVoiceChat = (
     connectionStatus,
     isRagEnabled,
     sessionId,
+    voiceEngine,
     processAudioQueue,
     updateTelemetry,
   ]);
@@ -330,6 +367,9 @@ export const useLiveVoiceChat = (
         recordingAudioContextRef.current = null;
       });
     }
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ audio_end: true }));
+    }
     turnStartRef.current = performance.now();
     setConversationStatus('processing');
   };
@@ -342,6 +382,9 @@ export const useLiveVoiceChat = (
   const disconnect = () => {
     stopRecording();
     stopCamera();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     socketRef.current?.close();
     socketRef.current = null;
     if (playbackAudioContextRef.current) {
@@ -357,6 +400,7 @@ export const useLiveVoiceChat = (
     isCameraOn,
     videoRef,
     voiceCitations,
+    lastReplyText,
     voiceTelemetry,
     connect,
     disconnect,

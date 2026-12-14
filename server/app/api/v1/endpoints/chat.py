@@ -14,6 +14,7 @@ class ChatRequest(BaseModel):
     session_id: str
     message: str
     use_rag: bool = False
+    provider: str = "auto"  # "auto" | "gemini" | "local"
 
 
 @router.post("/chat")
@@ -24,6 +25,8 @@ async def chat(request: ChatRequest):
         "messages": [HumanMessage(content=request.message)],
         "use_rag": request.use_rag,
         "session_id": request.session_id,
+        "provider": request.provider,
+        "active_provider": request.provider,
         "citations": [],
         "rag_retrieval_ms": 0.0,
     }
@@ -38,16 +41,21 @@ async def chat(request: ChatRequest):
             "telemetry": {
                 "rag_retrieval_ms": response_state.get("rag_retrieval_ms", 0.0),
                 "total_ms": total_ms,
+                "provider": response_state.get("active_provider", request.provider),
             },
         }
     except Exception as e:
         import traceback
+
         traceback.print_exc()
-        print(f"Error during agent execution: {e}")
         total_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
             "response": "Sorry, an error occurred while processing your request.",
             "error": str(e),
             "citations": [],
-            "telemetry": {"rag_retrieval_ms": 0.0, "total_ms": total_ms},
+            "telemetry": {
+                "rag_retrieval_ms": 0.0,
+                "total_ms": total_ms,
+                "provider": request.provider,
+            },
         }

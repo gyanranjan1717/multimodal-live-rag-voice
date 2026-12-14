@@ -21,8 +21,9 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/upload")
 async def upload_file(
-    file: UploadFile = File(...), 
-    session_id: str = Form(...)
+    file: UploadFile = File(...),
+    session_id: str = Form(...),
+    provider: str = Form("auto"),
 ):
     """
     Handles file uploads for RAG.
@@ -64,9 +65,10 @@ async def upload_file(
                 detail=f"Could not parse any content from the file: {file.filename}"
             )
 
-        print(f"Adding {len(document_chunks)} chunks to the vector store.")
-        print(f"Adding chunks to vector store for session_id: {session_id}")
-        vector_store.add_documents_to_store(document_chunks, session_id)
+        resolved_provider = None if provider == "auto" else provider
+        vector_store.add_documents_to_store(
+            document_chunks, session_id, provider=resolved_provider
+        )
         # vector_store.add_documents_to_store(document_chunks)
         
         # Here you could also link the document IDs/chunks to the session_id in Redis/Postgres

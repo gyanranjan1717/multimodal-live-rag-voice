@@ -1,121 +1,90 @@
-from langchain_google_genai import ChatGoogleGenerativeAI
-from app.services import vector_store
-from app.tools import web_search
-from langchain_core.messages import HumanMessage
-from app.core.config import settings
+from typing import Any, Dict, List, Tuple
+
+import httpx
+from langchain_core.messages import AIMessage, BaseMessage
 
 from app.agent.state import AgentState
-import os 
-from dotenv import load_dotenv
+from app.core.config import settings
+from app.services import vector_store
+
+_gemini_llm = None
 
 
-load_dotenv()
+def _get_gemini_llm():
+    global _gemini_llm
+    if _gemini_llm is None:
+        from langchain_google_genai import ChatGoogleGenerativeAI
 
-os.environ["GOOGLE_API_KEY"] = os.getenv("GOOGLE_API_KEY")
-# os.environ["GROQ_API_KEY"] = os.getenv("GROQ_API_KEY")
-
-
-
-llm_gemini = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
-    temperature=0,
-)
-
-llm_gemini_rag = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
-    temperature=0.7,
-    convert_system_message_to_human=True,
-)
+        _gemini_llm = ChatGoogleGenerativeAI(
+            model=settings.GEMINI_MODEL or "gemini-2.0-flash",
+            temperature=0,
+            google_api_key=settings.GOOGLE_API_KEY,
+        )
+    return _gemini_llm
 
 
-def route_to_llm(state: AgentState) -> str:
-    """According to the prompt decide which LLm to use"""
-    lastmessage = state["messages"][-1].content
-    
-    if "creative" in lastmessage.lower() or "write" in lastmessage.lower():
-        return "gemini"
-    
-    if "code" in lastmessage.lower() or "python" in lastmessage.lower():
-        return "groq"
-    
-    return "ginini"
+def _invoke_ollama(messages: List[Any]) -> AIMessage:
+    """Invoke a local Ollama model via its OpenAI-compatible /chat/completions API."""
+    formatted = []
+    for msg in messages:
+        if isinstance(msg, tuple):
+            role, content = msg[0], msg[1]
+        elif isinstance(msg, BaseMessage):
+            role = "assistant" if msg.type == "ai" else "user"
+            content = msg.content
+        else:
+            role, content = "user", str(msg)
+        formatted.append({"role": role, "content": content})
+
+    url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/chat/completions"
+    resp = httpx.post(
+        url,
+        json={"model": settings.OLLAMA_MODEL, "messages": formatted, "temperature": 0},
+        timeout=60.0,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    text = data["choices"][0]["message"]["content"]
+    return AIMessage(content=text)
 
 
-
-# def generate_gemini(state: AgentState):
-#     """Node to call Gimini."""
-#     human_messages = [msg for msg in state["messages"] if isinstance(msg, HumanMessage)] 
-#     response = llm_gemini.invoke(human_messages)
-#     return {"messages": [response]}
-
-def generate_gemini(state: AgentState):
-    last_msg = state["messages"][-1].content.strip()
-
-    if not last_msg:
-        raise ValueError("Last message content is empty — cannot invoke Gemini.")
-
-    # Ensure proper format: list of message objects
-    messages = [HumanMessage(content=last_msg)]
-    
-    response = llm_gemini.invoke(messages)
-    return {"messages": [response]}
-
-# def generate_groq(state: AgentState):
-#     """Node to call Groq."""
-#     response = llm_groq.invoke(state["messages"])
-#     return {"messages": [response]}
+def _resolve_provider(requested: str | None) -> str:
+    req = (requested or "auto").lower()
+    if req in ("local", "gemini"):
+        return req
+    if settings.LLM_PROVIDER.lower() == "local" or not settings.GOOGLE_API_KEY:
+        return "local"
+    return "gemini"
 
 
-# ---- similar for other model
+def _invoke_with_fallback(messages: List[Any], requested_provider: str | None) -> Tuple[AIMessage, str]:
+    target = _resolve_provider(requested_provider)
+    if target == "local":
+        return _invoke_ollama(messages), f"local ({settings.OLLAMA_MODEL})"
+
+    try:
+        return _get_gemini_llm().invoke(messages), "gemini"
+    except Exception as gemini_err:
+        if (requested_provider or "auto").lower() == "auto":
+            try:
+                return _invoke_ollama(messages), f"local-fallback ({settings.OLLAMA_MODEL})"
+            except Exception:
+                pass
+        raise gemini_err
 
 
-
-
-
-
-# def check_for_rag(state: AgentState):
-#     """Decides which tool to use, if any."""
-#     last_message = state["messages"][-1].content.lower()
-    
-#     # Priority 1: Check for explicit RAG flag
-#     if state.get("use_rag", False):
-#         print("---ROUTING: RAG---")
-#         return "rag_retrieval"
-    
-#     # Priority 2: Check for keywords implying web search
-#     search_keywords = ["latest", "what is the current", "search for", "tavily"]
-#     if any(keyword in last_message for keyword in search_keywords):
-#         print("---ROUTING: Web Search---")
-#         return "web_search"
-    
-#     # Default: No tool needed, go to the LLM router
-#     print("---ROUTING: Direct to LLM---")
-#     return "__end__" # LangGraph convention for routing to another router
-
-def check_for_rag(state: AgentState):
-    """
-    Checks the 'use_rag' flag passed from the frontend.
-    This node acts as a router to decide the agent's path.
-    Its string return value is used by the conditional edge router.
-    """
-    print(f"--- ROUTER: Checking for RAG. Flag is: {state.get('use_rag')} ---")
+def check_for_rag(state: AgentState) -> str:
+    """Route to hybrid RAG retrieval or direct generation based on use_rag."""
     if state.get("use_rag", False):
-        # The string "rag_retrieval" will be used for routing.
-        # The node itself returns an empty dictionary, as it doesn't modify state.
         return "rag_retrieval"
-    else:
-        # The string "generate_direct" will be used for routing.
-        return "generate_direct"
-    
-    
-    
-def retrieve_from_rag(state: AgentState):
-    """
-    Retrieves relevant documents using hybrid dense + BM25 search,
-    filtered by the session_id from the agent's state.
-    """
-    user_query = state["messages"][-1].content
+    return "generate_direct"
+
+
+def retrieve_from_rag(state: AgentState) -> Dict[str, Any]:
+    """Retrieve top-k chunks using ChromaDB dense + BM25 hybrid search."""
+    user_query = str(state["messages"][-1].content)
     session_id = state.get("session_id")
+    provider = _resolve_provider(state.get("provider"))
 
     if not session_id:
         return {
@@ -128,6 +97,7 @@ def retrieve_from_rag(state: AgentState):
         session_id=session_id,
         query=user_query,
         k=4,
+        provider=provider,
     )
     citations = vector_store.format_citations(retrieved_docs)
     context = "\n\n".join(
@@ -141,30 +111,13 @@ def retrieve_from_rag(state: AgentState):
         "rag_retrieval_ms": retrieval_ms,
     }
 
-# def generate_direct(state: AgentState):
-#     """Node to call the primary LLM directly without context."""
-#     print("Generating direct response...")
-#     # Using Gemini Pro as the default direct LLM
-#     response = llm_gemini.invoke(state["messages"])
-#     return {"messages": [response]}
 
-def run_web_search(state: AgentState):
-    """Node to perform web search."""
-    search_tool = web_search.get_web_search_tool()
-    search_results = search_tool.invoke({"query": state["messages"][-1].content})
-    return {"context": search_results}
-
-def generate_with_context(state: AgentState):
-    """
-    Generates a response using the LLM with the retrieved context.
-    This is the final step in the RAG path.
-    """
-    print("--- NODE: Generating response with context ---")
-    user_query = state["messages"][-1].content
+def generate_with_context(state: AgentState) -> Dict[str, Any]:
+    """Generate a grounded response using retrieved document snippets."""
+    user_query = str(state["messages"][-1].content)
     context = state.get("context", "")
 
-    # --- NEW, IMPROVED PROMPT ---
-    prompt = f"""You are an intelligent assistant. Use the following document snippets as your primary source of knowledge to answer the user's question. The snippets are from a document the user just uploaded.
+    prompt = f"""You are an intelligent assistant. Use the following document snippets as your primary source of knowledge to answer the user's question. The snippets are from a document the user uploaded.
 
     If the user's question is general, like "what is this document about?" or "summarize this file", provide a concise summary of the provided context.
 
@@ -180,27 +133,22 @@ def generate_with_context(state: AgentState):
     USER'S QUESTION:
     "{user_query}"
     """
-    # --------------------------
 
-    # We replace the user's last message with this new, enriched prompt
-    messages_for_llm = state["messages"][:-1] + [
-        ( "user", prompt)
-    ]
-
-    response = llm_gemini.invoke(messages_for_llm)
-    return {"messages": [response]}
-
-def generate_direct(state: AgentState):
-    """
-    Generates a response using the LLM directly, without any RAG context.
-    This is the standard chat path.
-    """
-    print("--- NODE: Generating direct response (no RAG) ---")
-    response = llm_gemini.invoke(state["messages"])
-    return {"messages": [response]}
+    messages_for_llm = state["messages"][:-1] + [("user", prompt)]
+    response, active_provider = _invoke_with_fallback(
+        messages_for_llm, state.get("provider")
+    )
+    return {"messages": [response], "active_provider": active_provider}
 
 
-def agent_entry(state: AgentState):
-    """A dummy entry point node that does nothing but start the graph."""
-    print("--- AGENT ENTRY ---")
-    return {} # It's a valid node because it returns a dictionary
+def generate_direct(state: AgentState) -> Dict[str, Any]:
+    """Generate a direct response without RAG context."""
+    response, active_provider = _invoke_with_fallback(
+        state["messages"], state.get("provider")
+    )
+    return {"messages": [response], "active_provider": active_provider}
+
+
+def agent_entry(state: AgentState) -> Dict[str, Any]:
+    """Entry node for the LangGraph state machine."""
+    return {}

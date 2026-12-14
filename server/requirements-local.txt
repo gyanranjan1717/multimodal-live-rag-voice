@@ -1,0 +1,2 @@
+fastembed
+faster-whisper
