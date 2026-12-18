@@ -79,14 +79,14 @@ export function ChatLayout({
   const activeProvider = voiceTelemetry.provider || telemetry.provider;
 
   return (
-    <Card className="relative z-10 h-full w-full max-w-3xl flex flex-col border-indigo-200/80 bg-white/90 backdrop-blur-md shadow-2xl overflow-hidden">
-      <CardHeader className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50/90 via-white to-purple-50/90 flex flex-row flex-wrap items-center justify-between gap-2 p-4">
-        <div className="flex items-center gap-2.5">
-          <CardTitle className="bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text text-transparent font-bold">
+    <Card className="relative z-10 h-full w-full max-w-4xl flex flex-col gap-0 py-0 border-indigo-200/80 bg-white/90 backdrop-blur-md shadow-2xl overflow-hidden">
+      <CardHeader className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50/95 via-white to-purple-50/95 flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3 [.border-b]:pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <CardTitle className="text-base sm:text-lg bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text text-transparent font-bold whitespace-nowrap">
             Multimodal AI Chatbot
           </CardTitle>
           <span
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 whitespace-nowrap"
             title="Active provider, RAG retrieval, and voice round-trip latency"
           >
             <Activity className="h-3 w-3 text-emerald-500" />
@@ -164,14 +164,14 @@ export function ChatLayout({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="flex-1 p-0 overflow-hidden bg-gradient-to-b from-slate-50/70 to-indigo-50/40">
+      <CardContent className="flex-1 min-h-0 p-0 overflow-hidden bg-gradient-to-b from-slate-50/70 to-indigo-50/40">
         <MessageList
           messages={messages}
           isLoading={isLoading}
           onSelectPrompt={(prompt) => setInput(prompt)}
         />
       </CardContent>
-      <CardFooter className="p-0 border-t border-indigo-100 bg-white/90">
+      <CardFooter className="p-0 [.border-t]:pt-0 border-t border-indigo-100 bg-white/90">
         <ChatInput
           input={input}
           isLoading={isLoading}
