@@ -22,7 +22,6 @@ from app.services import vector_store
 
 router = APIRouter()
 
-MODEL = "gemini-2.0-flash-exp"
 _genai_client: Optional[genai.Client] = None
 _whisper_model: Any = None
 
@@ -257,7 +256,8 @@ async def live_chat(websocket: WebSocket):
 
         config = LiveConnectConfig(**config_kwargs)
 
-        async with client.aio.live.connect(model=MODEL, config=config) as session:
+        live_model = settings.GEMINI_LIVE_MODEL or "gemini-4-live"
+        async with client.aio.live.connect(model=live_model, config=config) as session:
             async def browser_to_gemini():
                 while True:
                     try:
@@ -334,8 +334,12 @@ async def live_chat(websocket: WebSocket):
             await asyncio.gather(browser_to_gemini(), gemini_to_browser())
 
     except WebSocketDisconnect:
-        print("WebSocket connection closed by client.")
+        print("WebSocket connection closed by client.", flush=True)
     except Exception as e:
-        print(f"An error occurred in live_chat: {e}")
+        print(f"An error occurred in live_chat: {e}", flush=True)
+        try:
+            await websocket.send_text(json.dumps({"error": str(e)}))
+        except Exception:
+            pass
     finally:
-        print("Live chat session ended.")
+        print("Live chat session ended.", flush=True)

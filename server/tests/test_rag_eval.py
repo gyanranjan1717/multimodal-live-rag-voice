@@ -208,3 +208,70 @@ def test_generate_direct_routes_to_local_ollama(monkeypatch):
     assert out["messages"][0].content == "Local Ollama response"
     assert out["active_provider"].startswith("local")
 
+
+def test_auto_mode_falls_back_to_local_ollama_on_gemini_error(monkeypatch):
+    class _FailingGemini:
+        def invoke(self, messages):
+            raise RuntimeError("429 quota exceeded")
+
+    monkeypatch.setattr(nodes.settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(nodes.settings, "GOOGLE_API_KEY", "fake-key")
+    monkeypatch.setattr(nodes, "_get_gemini_llm", lambda: _FailingGemini())
+    monkeypatch.setattr(nodes, "_invoke_ollama", lambda msgs: AIMessage(content="Fallback reply"))
+
+    reply, active_provider = nodes._invoke_with_fallback([HumanMessage(content="hi")], "auto")
+    assert reply.content == "Fallback reply"
+    assert active_provider.startswith("local-fallback")
+
+
+def test_delete_session_endpoint_clears_session_documents(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.api.v1.endpoints import chat as chat_ep
+
+    monkeypatch.setattr(chat_ep.vector_store, "delete_session_documents", lambda sid: 4)
+    client = TestClient(app)
+    resp = client.delete("/api/v1/session/sess-clean-1")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok", "session_id": "sess-clean-1", "deleted_chunks": 4}
+
+
+def test_chat_endpoint_returns_telemetry_and_friendly_local_error(monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.api.v1.endpoints import chat as chat_ep
+
+    async def _fake_ainvoke(inputs, config=None):
+        return {
+            "messages": [AIMessage(content="Grounded answer")],
+            "citations": [{"id": 1, "source": "doc.md", "section": "Intro", "snippet": "..."}],
+            "rag_retrieval_ms": 14.2,
+            "active_provider": "gemini",
+        }
+
+    monkeypatch.setattr(chat_ep.agent_executer, "ainvoke", _fake_ainvoke)
+    client = TestClient(app)
+    ok_resp = client.post(
+        "/api/v1/chat",
+        json={"session_id": "sess-1", "message": "hello", "use_rag": True, "provider": "auto"},
+    )
+    assert ok_resp.status_code == 200
+    body = ok_resp.json()
+    assert body["response"] == "Grounded answer"
+    assert body["telemetry"]["rag_retrieval_ms"] == 14.2
+    assert body["telemetry"]["provider"] == "gemini"
+    assert len(body["citations"]) == 1
+
+    async def _connect_err(inputs, config=None):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(chat_ep.agent_executer, "ainvoke", _connect_err)
+    err_resp = client.post(
+        "/api/v1/chat",
+        json={"session_id": "sess-1", "message": "hi", "use_rag": False, "provider": "local"},
+    )
+    assert err_resp.status_code == 200
+    assert "Local Ollama is not running" in err_resp.json()["response"]
+
+

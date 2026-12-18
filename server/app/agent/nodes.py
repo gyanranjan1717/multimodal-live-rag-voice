@@ -16,7 +16,7 @@ def _get_gemini_llm():
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         _gemini_llm = ChatGoogleGenerativeAI(
-            model=settings.GEMINI_MODEL or "gemini-2.0-flash",
+            model=settings.GEMINI_MODEL or "gemini-3.8-flash",
             temperature=0,
             google_api_key=settings.GOOGLE_API_KEY,
         )

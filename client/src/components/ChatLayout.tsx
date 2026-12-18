@@ -1,21 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useChat, type ModelProvider } from '@/hooks/useChat';
 import { MessageList } from './MessageList';
 import { ChatInput } from './ChatInput';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from './ui/card';
-import { Headphones, BrainCircuit, Activity, Download } from 'lucide-react';
+import { Headphones, BrainCircuit, Activity, Download, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { LiveChatModal } from './LiveChatModal';
 import { LocalSetupDialog } from './LocalSetupDialog';
 import { cn } from '@/lib/utils';
 import type { VoiceTelemetry } from '@/hooks/useLiveVoiceChat';
+import { saveSessionState, type PersistedSessionState } from '@/lib/db';
+import toast from 'react-hot-toast';
 
 interface ChatLayoutProps {
   sessionId: string;
+  initialState?: Partial<PersistedSessionState> | null;
+  onClearSession: () => Promise<void>;
 }
 
-export function ChatLayout({ sessionId }: ChatLayoutProps) {
-  const [provider, setProvider] = useState<ModelProvider>('auto');
+export function ChatLayout({
+  sessionId,
+  initialState,
+  onClearSession,
+}: ChatLayoutProps) {
+  const [provider, setProvider] = useState<ModelProvider>(
+    initialState?.provider ?? 'auto'
+  );
   const {
     messages,
     input,
@@ -24,17 +34,43 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
     handleInputChange,
     sendMessage,
     uploadFile,
-  } = useChat(sessionId, provider);
+    clearMessages,
+  } = useChat(sessionId, provider, initialState?.messages ?? []);
 
-  const [isTextRagEnabled, setIsTextRagEnabled] = useState(false);
+  const [isTextRagEnabled, setIsTextRagEnabled] = useState(
+    initialState?.isTextRagEnabled ?? false
+  );
   const [isLiveChatOpen, setIsLiveChatOpen] = useState(false);
-  const [isVoiceRagEnabled, setIsVoiceRagEnabled] = useState(false);
+  const [isVoiceRagEnabled, setIsVoiceRagEnabled] = useState(
+    initialState?.isVoiceRagEnabled ?? false
+  );
   const [isLocalSetupOpen, setIsLocalSetupOpen] = useState(false);
   const [voiceTelemetry, setVoiceTelemetry] = useState<VoiceTelemetry>({
     ragRetrievalMs: null,
     voiceRttMs: null,
     provider: null,
   });
+
+  useEffect(() => {
+    void saveSessionState({
+      provider,
+      isTextRagEnabled,
+      isVoiceRagEnabled,
+    });
+  }, [provider, isTextRagEnabled, isVoiceRagEnabled]);
+
+  const handleClearData = async () => {
+    if (
+      !window.confirm(
+        'Delete all saved chat history and uploaded document data for this session?'
+      )
+    ) {
+      return;
+    }
+    clearMessages();
+    await onClearSession();
+    toast.success('Chat history and session data deleted.');
+  };
 
   const activeRagMs =
     voiceTelemetry.ragRetrievalMs ?? telemetry.ragRetrievalMs;
@@ -109,6 +145,18 @@ export function ChatLayout({ sessionId }: ChatLayoutProps) {
             title="Download / Run Locally (Ollama + Docker)"
           >
             <Download className="h-4 w-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+            onClick={handleClearData}
+            disabled={isLoading}
+            title="Delete saved chat & session data"
+            aria-label="Delete saved chat & session data"
+          >
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </CardHeader>

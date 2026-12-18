@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
+import { saveSessionState } from '@/lib/db';
 
 export type ModelProvider = 'auto' | 'gemini' | 'local';
 
@@ -26,8 +27,12 @@ export interface Message {
   citations?: Citation[];
 }
 
-export const useChat = (sessionId: string, provider: ModelProvider = 'auto') => {
-  const [messages, setMessages] = useState<Message[]>([]);
+export const useChat = (
+  sessionId: string,
+  provider: ModelProvider = 'auto',
+  initialMessages: Message[] = []
+) => {
+  const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [telemetry, setTelemetry] = useState<ChatTelemetry>({
@@ -35,6 +40,19 @@ export const useChat = (sessionId: string, provider: ModelProvider = 'auto') => 
     totalMs: null,
     provider: null,
   });
+
+  useEffect(() => {
+    void saveSessionState({ sessionId, messages });
+  }, [sessionId, messages]);
+
+  const clearMessages = () => {
+    setMessages([]);
+    setTelemetry({
+      ragRetrievalMs: null,
+      totalMs: null,
+      provider: null,
+    });
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInput(e.target.value);
@@ -77,10 +95,27 @@ export const useChat = (sessionId: string, provider: ModelProvider = 'auto') => 
         });
       }
 
+      const rawResponse = response.data.response;
+      const textResponse =
+        typeof rawResponse === 'string'
+          ? rawResponse
+          : Array.isArray(rawResponse)
+            ? rawResponse
+                .map((part: unknown) =>
+                  typeof part === 'string'
+                    ? part
+                    : typeof part === 'object' && part !== null && 'text' in part
+                      ? String((part as { text: unknown }).text)
+                      : ''
+                )
+                .filter(Boolean)
+                .join('\n')
+            : String(rawResponse ?? '');
+
       const botMessage: Message = {
         id: uuidv4(),
         role: 'assistant',
-        content: response.data.response,
+        content: textResponse,
         citations: response.data.citations || [],
       };
       setMessages((prev) => [...prev, botMessage]);
@@ -143,5 +178,6 @@ export const useChat = (sessionId: string, provider: ModelProvider = 'auto') => 
     handleInputChange,
     sendMessage,
     uploadFile,
+    clearMessages,
   };
 };

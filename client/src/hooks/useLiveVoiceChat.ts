@@ -83,6 +83,7 @@ export const useLiveVoiceChat = (
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const frameIntervalRef = useRef<number | null>(null);
   const turnStartRef = useRef<number | null>(null);
+  const connectionErrorRef = useRef(false);
 
   const updateTelemetry = useCallback(
     (patch: Partial<VoiceTelemetry>) => {
@@ -198,6 +199,10 @@ export const useLiveVoiceChat = (
   const sendUploadedImage = useCallback(
     (file: File) => {
       if (!file) return;
+      if (socketRef.current?.readyState !== WebSocket.OPEN) {
+        toast.error('Live session is not connected.');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
@@ -212,6 +217,7 @@ export const useLiveVoiceChat = (
 
   const connect = useCallback(() => {
     if (socketRef.current || connectionStatus === 'connecting') return;
+    connectionErrorRef.current = false;
     setConnectionStatus('connecting');
     const ws = new WebSocket(WS_BASE_URL);
 
@@ -235,7 +241,9 @@ export const useLiveVoiceChat = (
       const data = JSON.parse(event.data);
 
       if (data.error) {
+        connectionErrorRef.current = true;
         toast.error(data.error);
+        setConnectionStatus('error');
         setConversationStatus('idle');
         return;
       }
@@ -291,13 +299,18 @@ export const useLiveVoiceChat = (
     };
 
     ws.onerror = () => {
+      connectionErrorRef.current = true;
       toast.error('Live connection error.');
       setConnectionStatus('error');
     };
     ws.onclose = () => {
-      if (connectionStatus !== 'error') toast.success('Live connection closed.');
       socketRef.current = null;
-      setConnectionStatus('disconnected');
+      if (connectionErrorRef.current) {
+        setConnectionStatus('error');
+      } else {
+        toast.success('Live connection closed.');
+        setConnectionStatus('disconnected');
+      }
     };
     socketRef.current = ws;
   }, [

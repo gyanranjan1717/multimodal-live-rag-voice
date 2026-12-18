@@ -4,6 +4,7 @@ from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
 from app.agent.graph import create_agent_graph
+from app.services import vector_store
 
 agent_executer = create_agent_graph()
 
@@ -15,6 +16,21 @@ class ChatRequest(BaseModel):
     message: str
     use_rag: bool = False
     provider: str = "auto"  # "auto" | "gemini" | "local"
+
+
+def _extract_text_content(content: object) -> str:
+    """Normalize string or multimodal/thinking content-block lists into plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and "text" in item:
+                parts.append(str(item["text"]))
+        return "\n".join(p for p in parts if p)
+    return str(content) if content is not None else ""
 
 
 @router.post("/chat")
@@ -36,7 +52,7 @@ async def chat(request: ChatRequest):
         last_message = response_state["messages"][-1]
         total_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
-            "response": last_message.content,
+            "response": _extract_text_content(last_message.content),
             "citations": response_state.get("citations", []),
             "telemetry": {
                 "rag_retrieval_ms": response_state.get("rag_retrieval_ms", 0.0),
@@ -68,3 +84,14 @@ async def chat(request: ChatRequest):
                 "provider": request.provider,
             },
         }
+
+
+@router.delete("/session/{session_id}")
+async def delete_session(session_id: str):
+    """Delete all stored RAG document chunks for the given session."""
+    deleted_chunks = vector_store.delete_session_documents(session_id)
+    return {
+        "status": "ok",
+        "session_id": session_id,
+        "deleted_chunks": deleted_chunks,
+    }

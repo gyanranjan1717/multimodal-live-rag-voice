@@ -72,6 +72,23 @@ def add_documents_to_store(
     get_vector_store(provider).add_documents(documents)
 
 
+def delete_session_documents(session_id: str) -> int:
+    """Delete all stored chunks for a session across all Chroma collections."""
+    if not session_id:
+        return 0
+    deleted = 0
+    for col in persistent_client.list_collections():
+        try:
+            existing = col.get(where={"session_id": session_id}, include=[])
+            ids = existing.get("ids") or []
+            if ids:
+                col.delete(ids=ids)
+                deleted += len(ids)
+        except Exception:
+            pass
+    return deleted
+
+
 def get_retriever(
     session_id: str,
     search_kwargs: Optional[Dict[str, Any]] = None,

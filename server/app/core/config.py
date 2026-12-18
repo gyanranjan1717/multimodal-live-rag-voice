@@ -10,7 +10,8 @@ class Settings(BaseSettings):
 
     LLM_PROVIDER: str = "gemini"  # "gemini" | "local"
     GOOGLE_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_LIVE_MODEL: str = "gemini-4-live"
 
     OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     OLLAMA_MODEL: str = "qwen2.5:7b"
