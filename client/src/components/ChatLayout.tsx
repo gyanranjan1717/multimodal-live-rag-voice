@@ -79,8 +79,8 @@ export function ChatLayout({
   const activeProvider = voiceTelemetry.provider || telemetry.provider;
 
   return (
-    <Card className="relative z-10 h-full w-full max-w-4xl flex flex-col gap-0 py-0 border-indigo-200/80 bg-white/90 backdrop-blur-md shadow-2xl overflow-hidden">
-      <CardHeader className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50/95 via-white to-purple-50/95 flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3 [.border-b]:pb-3">
+    <Card className="relative z-10 h-full max-h-full w-full max-w-4xl flex flex-col gap-0 py-0 border-indigo-200/80 bg-white/90 backdrop-blur-md shadow-2xl overflow-hidden">
+      <CardHeader className="shrink-0 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/95 via-white to-purple-50/95 flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3 [.border-b]:pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <CardTitle className="text-base sm:text-lg bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text text-transparent font-bold whitespace-nowrap">
             Multimodal AI Chatbot
@@ -164,14 +164,14 @@ export function ChatLayout({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="flex-1 min-h-0 p-0 overflow-hidden bg-gradient-to-b from-slate-50/70 to-indigo-50/40">
+      <CardContent className="flex-1 min-h-0 flex flex-col p-0 overflow-hidden bg-gradient-to-b from-slate-50/70 to-indigo-50/40">
         <MessageList
           messages={messages}
           isLoading={isLoading}
           onSelectPrompt={(prompt) => setInput(prompt)}
         />
       </CardContent>
-      <CardFooter className="p-0 [.border-t]:pt-0 border-t border-indigo-100 bg-white/90">
+      <CardFooter className="shrink-0 p-0 [.border-t]:pt-0 border-t border-indigo-100 bg-white/90">
         <ChatInput
           input={input}
           isLoading={isLoading}

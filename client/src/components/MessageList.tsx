@@ -32,14 +32,20 @@ export function MessageList({
   isLoading,
   onSelectPrompt,
 }: MessageListProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const el = containerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
+  }, [messages, isLoading]);
 
   return (
-    <div className="h-full overflow-y-auto p-4 sm:p-5 space-y-4">
+    <div
+      ref={containerRef}
+      className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4"
+    >
       {messages.length === 0 && !isLoading ? (
         <div className="h-full flex flex-col items-center justify-center text-center px-4 py-10">
           <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-purple-500 flex items-center justify-center text-white shadow-lg mb-4">
@@ -83,7 +89,6 @@ export function MessageList({
             </div>
           </div>
         )}
-      <div ref={scrollRef} />
     </div>
   );
 }

@@ -46,7 +46,7 @@ function App() {
   };
 
   return (
-    <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-gradient-to-br from-indigo-100 via-sky-50 to-purple-100 p-2 sm:p-6">
+    <main className="relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-gradient-to-br from-indigo-100 via-sky-50 to-purple-100 p-2 sm:p-4">
       <div className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-indigo-300/30 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-purple-300/30 blur-3xl" />
       <Toaster position="top-center" />
