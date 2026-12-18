@@ -1,11 +1,27 @@
+from contextlib import asynccontextmanager
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.endpoints import chat, upload, live_chat
+from app.core.config import settings
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if settings.GOOGLE_API_KEY and settings.LLM_PROVIDER.lower() != "local":
+        try:
+            from app.agent.nodes import _get_gemini_llm
+
+            _get_gemini_llm()
+        except Exception:
+            pass
+    yield
+
 
 app = FastAPI(
     title="Multimodal Live RAG Voice & Vision API",
     version="1.1.0",
+    lifespan=lifespan,
 )
 
 default_origins = [

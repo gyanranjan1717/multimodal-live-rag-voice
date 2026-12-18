@@ -29,6 +29,7 @@ export function ChatLayout({
   const {
     messages,
     input,
+    setInput,
     isLoading,
     telemetry,
     handleInputChange,
@@ -78,12 +79,14 @@ export function ChatLayout({
   const activeProvider = voiceTelemetry.provider || telemetry.provider;
 
   return (
-    <Card className="h-full w-full max-w-3xl flex flex-col shadow-xl">
-      <CardHeader className="border-b flex flex-row flex-wrap items-center justify-between gap-2 p-4">
+    <Card className="relative z-10 h-full w-full max-w-3xl flex flex-col border-indigo-200/80 bg-white/90 backdrop-blur-md shadow-2xl overflow-hidden">
+      <CardHeader className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50/90 via-white to-purple-50/90 flex flex-row flex-wrap items-center justify-between gap-2 p-4">
         <div className="flex items-center gap-2.5">
-          <CardTitle>Multimodal AI Chatbot</CardTitle>
+          <CardTitle className="bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text text-transparent font-bold">
+            Multimodal AI Chatbot
+          </CardTitle>
           <span
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700"
             title="Active provider, RAG retrieval, and voice round-trip latency"
           >
             <Activity className="h-3 w-3 text-emerald-500" />
@@ -118,20 +121,21 @@ export function ChatLayout({
             size="sm"
             onClick={() => setIsVoiceRagEnabled(!isVoiceRagEnabled)}
             className={cn(
+              'border-indigo-200 hover:bg-indigo-50',
               isVoiceRagEnabled &&
-                'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800'
+                'bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-950 dark:text-violet-300 dark:border-violet-800'
             )}
           >
             <BrainCircuit
-              className={cn('mr-1.5 h-4 w-4', isVoiceRagEnabled && 'text-blue-500')}
+              className={cn('mr-1.5 h-4 w-4 text-indigo-500', isVoiceRagEnabled && 'text-violet-600')}
             />
             Voice RAG
           </Button>
 
           <Button
-            variant="outline"
             size="sm"
             onClick={() => setIsLiveChatOpen(true)}
+            className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:from-indigo-700 hover:to-violet-700 shadow-sm"
           >
             <Headphones className="mr-1.5 h-4 w-4" />
             Live Chat
@@ -160,10 +164,14 @@ export function ChatLayout({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="flex-1 p-0 overflow-hidden">
-        <MessageList messages={messages} isLoading={isLoading} />
+      <CardContent className="flex-1 p-0 overflow-hidden bg-gradient-to-b from-slate-50/70 to-indigo-50/40">
+        <MessageList
+          messages={messages}
+          isLoading={isLoading}
+          onSelectPrompt={(prompt) => setInput(prompt)}
+        />
       </CardContent>
-      <CardFooter className="p-0 border-t">
+      <CardFooter className="p-0 border-t border-indigo-100 bg-white/90">
         <ChatInput
           input={input}
           isLoading={isLoading}

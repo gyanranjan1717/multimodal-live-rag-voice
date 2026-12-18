@@ -249,6 +249,7 @@ async def live_chat(websocket: WebSocket):
                     prebuilt_voice_config=PrebuiltVoiceConfig(voice_name="Puck")
                 )
             ),
+            "thinking_config": types.ThinkingConfig(thinking_level="MINIMAL"),
             "system_instruction": system_prompt,
         }
         if tools:

@@ -18,6 +18,7 @@ def _get_gemini_llm():
         _gemini_llm = ChatGoogleGenerativeAI(
             model=settings.GEMINI_MODEL or "gemini-3.8-flash",
             temperature=0,
+            thinking_budget=0,
             google_api_key=settings.GOOGLE_API_KEY,
         )
     return _gemini_llm

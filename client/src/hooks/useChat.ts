@@ -173,6 +173,7 @@ export const useChat = (
   return {
     messages,
     input,
+    setInput,
     isLoading,
     telemetry,
     handleInputChange,
